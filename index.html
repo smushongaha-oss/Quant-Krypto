@@ -329,6 +329,18 @@ button.on{background:#2a2108;border-color:var(--amb);color:#fff}
 /* ===== QUANTUM CORE ===== */
 #cvQCirc{height:300px}#cvQState{height:210px}#cvQInt{height:210px}#cvQEnt{height:210px}#cvQVal{height:200px}
 #deskQ .d2life .v{white-space:normal}
+
+.enow{margin:2px 0 10px;border:1px solid #2a2616;padding:9px 11px;text-transform:none;letter-spacing:.02em}
+.enow.b{border-color:#1f6b45;background:rgba(56,217,150,.11)}.enow.s{border-color:#7a2630;background:rgba(255,90,95,.11)}.enow.late{border-color:#6b5710;background:rgba(242,194,48,.08)}
+.enow .eh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-family:var(--o);font-weight:700;font-size:17px;letter-spacing:.05em;color:#fff}
+.enow.b .eh>span:first-child{color:var(--pos)}.enow.s .eh>span:first-child{color:var(--neg)}.enow.late .eh>span:first-child{color:var(--amb)}
+.enow .tm{font-family:var(--m);font-size:10px;font-weight:400;color:var(--dim);letter-spacing:.02em}
+.enow .gr{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:8px 0}
+.enow .gr span{display:block;font-size:8.5px;color:var(--dim2);letter-spacing:.14em}.enow .gr b{display:block;font-family:var(--m);font-size:13px;color:#fff;font-weight:700}
+.enow .gr small{font-size:9px;color:var(--dim);font-weight:400}
+.enow button{width:100%;padding:9px;font-size:11px;letter-spacing:.12em;font-weight:700;border-color:#4a3c10;color:var(--amb);background:#14110a}
+@keyframes enp{0%,100%{opacity:1}50%{opacity:.35}}.enp{animation:enp 1s ease-in-out infinite}
+.srow .num small.en{color:#000;background:var(--amb);padding:1px 5px;font-weight:700;animation:enp 1s ease-in-out infinite}
 </style>
 </head>
 <body>
@@ -597,6 +609,7 @@ button.on{background:#2a2108;border-color:var(--amb);color:#fff}
   <section class="p p-verd" id="sVerd">
     <div class="ph">VERDICT <span class="r" id="vSym"></span></div>
     <svg id="ring" viewBox="0 14 240 190" role="img" aria-label="Confluence score"></svg>
+    <div id="enow"></div>
     <div class="vchips" id="vchips"></div>
     <ul class="vparts" id="vparts"></ul>
   </section>
@@ -1476,11 +1489,12 @@ function beep(){
 function alertSig(s,sy){
   S.toastSym=sy;
   const t=$('toast');
-  t.querySelector('.t1').textContent=(s.d===1?'BUY':'SELL')+' SIGNAL / SCORE '+s.score;
+  t.querySelector('.t1').textContent='ENTER NOW / '+(s.d===1?'BUY':'SELL')+' / SCORE '+s.score;
   t.querySelector('.t1').style.color=s.d===1?K.pos:K.neg;
   t.querySelector('.t2').textContent=nameOf(sy)+' '+tfName()+' / '+s.pat+' AT '+s.kind+(s.lim?' / LIMIT ':' / ENTRY ')+fp(sy,s.entry);
   t.classList.add('show');clearTimeout(alertSig.h);alertSig.h=setTimeout(()=>t.classList.remove('show'),12000);
   beep();
+  try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){}
   try{if('Notification' in window&&Notification.permission==='granted')new Notification((s.d===1?'Buy ':'Sell ')+nameOf(sy)+' ('+s.score+')',{body:s.pat+' at '+s.kind});}catch(e){}
   if(cfg.tok&&cfg.chat){
     const txt=(s.d===1?'BUY ':'SELL ')+nameOf(sy)+' '+tfName()+' score '+s.score+'\n'+s.pat+' at '+s.kind+'\n'+(s.lim?'LIMIT ORDER, cancel if not filled in 5 bars. Entry ':'Entry ')+fp(sy,s.entry)+'  SL '+fp(sy,s.sl)+'\nTP1 '+fp(sy,s.tp[0])+'  TP2 '+fp(sy,s.tp[1])+'  TP3 '+fp(sy,s.tp[2]);
@@ -1935,6 +1949,37 @@ function arcPath(cx,cy,r,a0,a1){
   const [x0,y0]=p(a0),[x1,y1]=p(a1);
   return 'M'+x0.toFixed(2)+' '+y0.toFixed(2)+'A'+r+' '+r+' 0 '+((a1-a0)>180?1:0)+' 1 '+x1.toFixed(2)+' '+y1.toFixed(2);
 }
+/* ---------- ENTER NOW banner ---------- */
+function enClock(ms){return new Date(ms).toLocaleTimeString('en-GB',{hour12:false});}
+function enCalc(ev,X,n,total){
+  if(!ev||total<cfg.thr||isClosed(cfg.sym))return null;
+  const a=X.A[n-2]>0?X.A[n-2]:X.A[n-1],px=S.C[n-1].c,d=ev.d;
+  const drift=d*(px-ev.entry)/(a||1),stopped=d*(px-ev.sl)<=0;
+  return {ev,a,px,drift,stopped,late:stopped||(!ev.lim&&drift>0.35),closeAt:S.C[n-1].t*1000,validTo:(S.C[n-1].t+cfg.tf)*1000};
+}
+function enText(E){
+  const ev=E.ev,sy=cfg.sym,side=ev.d===1?'BUY':'SELL',risk=Math.abs(ev.entry-ev.sl),f=v=>fp(sy,v);
+  return side+' '+nameOf(sy)+' ('+tfName()+')\n'+(ev.lim?'LIMIT at '+f(ev.entry)+' (cancel if not filled in 5 bars)':'Market entry now about '+f(E.px)+' (signal close '+f(ev.entry)+')')+
+    '\nSL '+f(ev.sl)+'  (distance '+risk.toFixed(S.dp)+' = '+(risk/(E.a||1)).toFixed(2)+' ATR)'+
+    '\nTP1 '+f(ev.tp[0])+' (1R)   TP2 '+f(ev.tp[1])+' (2R)   TP3 '+f(ev.tp[2])+' (3R)'+
+    '\nScore '+ev.score+' / '+ev.pat+' at '+ev.kind+
+    '\nSignal candle closed '+enClock(E.closeAt)+', valid until '+enClock(E.validTo)+
+    '\nIf your MT5 price differs, use the distances above from your own entry price.';
+}
+function enHtml(E){
+  const ev=E.ev,sy=cfg.sym,side=ev.d===1?'BUY':'SELL',left=Math.max(0,Math.round((E.validTo-Date.now())/1000)),f=v=>fp(sy,v);
+  const mm=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+  const risk=Math.abs(ev.entry-ev.sl),cls=E.late?'late':ev.d===1?'b':'s';
+  const head=E.stopped?'STOPPED OUT, SKIP':E.late?'TOO LATE, SKIP':ev.lim?'PLACE LIMIT '+side:'ENTER NOW, '+side;
+  const copied=S.enCopied&&Date.now()-S.enCopied<2500;
+  return '<div class="enow '+cls+'"><div class="eh"><span class="'+(E.late?'':'enp')+'">'+head+'</span><span class="tm">'+(E.late?'price ran '+Math.max(0,E.drift).toFixed(2)+' ATR':'valid '+mm)+'</span></div>'+
+    '<div class="tm">Signal candle closed '+enClock(E.closeAt)+(E.late?'':', valid until '+enClock(E.validTo))+'</div>'+
+    '<div class="gr"><div><span>'+(ev.lim?'LIMIT PRICE':'ENTRY NOW')+'</span><b>'+f(ev.lim?ev.entry:E.px)+'</b></div>'+
+    '<div><span>STOP LOSS</span><b>'+f(ev.sl)+' <small>'+(risk/(E.a||1)).toFixed(2)+' ATR</small></b></div>'+
+    '<div><span>TP1 / TP2</span><b>'+f(ev.tp[0])+' / '+f(ev.tp[1])+'</b></div>'+
+    '<div><span>TP3 / SCORE</span><b>'+f(ev.tp[2])+' / '+ev.score+'</b></div></div>'+
+    (E.late?'':'<button type="button" data-copy="1">'+(copied?'COPIED, PASTE IN MT5':'COPY ORDER FOR MT5')+'</button>')+'</div>';
+}
 function renderVerdict(){
   const X=S.X,n=S.C.length;
   $('vSym').textContent=shortOf(nameOf(cfg.sym))+' / '+tfName();
@@ -1957,16 +2002,32 @@ function renderVerdict(){
   const col=!sd?'#6f8296':sd===1?K.pos:K.neg;
   let verdict='NO ZONE NEAR',sub='WAITING FOR PRICE TO APPROACH A ZONE';
   if(ev){const side=ev.d===1?'BUY':'SELL';verdict=total>=cfg.thr?side+' SIGNAL':total>=40?side+' SETUP':'WEAK '+side+' TOUCH';sub=ev.pat+' AT '+ev.kind;}
+  const EN=enCalc(ev,X,n,total);S.EN=EN;
+  if(EN){verdict=EN.stopped?'STOPPED OUT':EN.late?'TOO LATE, SKIP':EN.ev.lim?'PLACE LIMIT NOW':'ENTER NOW';sub=(ev.d===1?'BUY':'SELL')+' / '+ev.pat+' AT '+ev.kind;}
   else if(watch){verdict=watch.w.d===1?'WATCHING FOR A BUY':'WATCHING FOR A SELL';sub=watch.w.kind+', '+(watch.dist<0.05?'PRICE INSIDE':watch.dist.toFixed(1)+' ATR AWAY')+', POTENTIAL';}
   svg+='<text x="120" y="126" text-anchor="middle" font-family="Orbitron,monospace" font-size="44" font-weight="700" fill="'+(ev?'#ffffff':watch?'#9fb6cc':'#44566a')+'">'+(ev||watch?total:'--')+'</text>';
-  svg+='<text x="120" y="152" text-anchor="middle" font-family="Share Tech Mono,monospace" font-size="13" fill="'+col+'">'+verdict+'</text>';
+  svg+='<text x="120" y="152" text-anchor="middle" font-family="Orbitron,Share Tech Mono,monospace" font-weight="700" font-size="'+(EN?(EN.late?14:18):13)+'" fill="'+(EN&&EN.late?'#f2c230':col)+'"'+(EN&&!EN.late?' class="enp"':'')+'>'+verdict+'</text>';
   svg+='<text x="120" y="170" text-anchor="middle" font-family="Share Tech Mono,monospace" font-size="9.5" fill="#6f8296">'+esc(sub)+'</text>';
   setH('ring',svg);
+  S.enTxt=EN?enText(EN):'';
+  setH('enow',EN?enHtml(EN):'');
   const t=X&&n?X.T[n-1]:0,h=X&&n?X.HT[n-1]:0;
   const w=v=>v===1?'<b class="up">UP</b>':v===-1?'<b class="down">DOWN</b>':'<b>RANGE</b>';
   setH('vchips','<span class="vchip">'+HN()+' BIAS '+w(h)+'</span><span class="vchip">'+tfName()+' TREND '+w(t)+'</span><span class="vchip">ATR '+(X&&X.A[n-1]>0?fp(cfg.sym,X.A[n-1]):'-')+'</span>'+(ev?'<span class="vchip neg">STOP '+fp(cfg.sym,ev.sl)+'</span><span class="vchip up">TP1 '+fp(cfg.sym,ev.tp[0])+'</span><span class="vchip up">TP2 '+fp(cfg.sym,ev.tp[1])+'</span><span class="vchip up">TP3 '+fp(cfg.sym,ev.tp[2])+'</span>':'')+(isClosed(cfg.sym)?'<span class="vchip neg">MARKET CLOSED</span>':'')+(COST>0&&X&&X.A[n-1]>0?'<span class="vchip">COST '+(COST/X.A[n-1]).toFixed(2)+' ATR</span>':''));
   setH('vparts',VPN.map((nm,k)=>'<li><i class="sw" style="background:'+VPC[k]+'"></i><div class="nm">'+nm.toUpperCase()+'<span>'+VPD[k].toUpperCase()+'</span></div><div class="pt">'+(Math.round(parts[k]*10)/10)+'/'+MAXP[k]+'</div></li>').join(''));
 }
+
+(function(){
+  const el=document.getElementById('enow');if(!el)return;
+  el.addEventListener('click',e=>{
+    if(!e.target.closest('[data-copy]'))return;
+    const t=S.enTxt||'';if(!t)return;
+    const done=()=>{S.enCopied=Date.now();S.dirty=true;try{renderVerdict();}catch(x){}};
+    try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,()=>fb());return;}}catch(x){}
+    fb();
+    function fb(){const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;left:-999px;top:0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(x){}ta.remove();done();}
+  });
+})();
 
 /* ---------- ranked scanner list ---------- */
 function renderScanList(){
@@ -1977,7 +2038,7 @@ function renderScanList(){
     let txt='LOADING CANDLES',num='',cap='',cls='',hot=false;
     if(st.mode==='sig'||st.mode==='setup'){
       const age=Math.round((r.lastT-st.sig.t)/cfg.tf);
-      hot=st.mode==='sig';cls=st.side===1?'b':'s';num=st.val;cap=hot?'SIGNAL':'SETUP';
+      hot=st.mode==='sig';cls=st.side===1?'b':'s';num=st.val;cap=hot?(age===0?'ENTER NOW':'SIGNAL'):'SETUP';
       txt=(st.side===1?'Buy':'Sell')+(hot?' signal: ':' setup: ')+st.sig.pat+' at '+st.sig.kind+(age===0?', just closed':', '+age+(age===1?' bar ago':' bars ago'));
     }else if(st.mode==='watch'){
       cls=st.side===1?'b':'s';num=st.val;cap='POTENTIAL';
@@ -1986,7 +2047,7 @@ function renderScanList(){
     else if(r&&r.err)txt='Unavailable';
     const w=v=>v===1?'<b class="up">UP</b>':v===-1?'<b class="down">DOWN</b>':'<b>RANGE</b>';
     const meta=r&&r.ready?HN()+' '+w(r.hb)+', '+tfName()+' '+w(r.tr):'';
-    return '<button type="button" class="srow '+cls+(hot?' hot':'')+(x.sy===cfg.sym?' focus':'')+'" data-sy="'+x.sy+'"><span class="nm">'+x.short+'<small>'+meta+(x.sy===cfg.sym?(meta?', ':'')+'ON CHART':'')+'</small></span><span class="num">'+num+(cap?'<small>'+cap+'</small>':'')+'</span><span class="tx">'+txt+'</span></button>';
+    return '<button type="button" class="srow '+cls+(hot?' hot':'')+(x.sy===cfg.sym?' focus':'')+'" data-sy="'+x.sy+'"><span class="nm">'+x.short+'<small>'+meta+(x.sy===cfg.sym?(meta?', ':'')+'ON CHART':'')+'</small></span><span class="num">'+num+(cap?'<small'+(cap==='ENTER NOW'?' class="en"':'')+'>'+cap+'</small>':'')+'</span><span class="tx">'+txt+'</span></button>';
   }).join('');
   $('scCount').textContent=ready+' OF '+SYMS.length+' LOADED';
   setH('scl',rows);
